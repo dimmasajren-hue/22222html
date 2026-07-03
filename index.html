@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang='ru'>
+<head>
+    <meta charset='utf-8'>
+    <meta name='viewport' content='width=device-width, initial-scale=1.0, user-scalable=no'>
+    <title>MyGame — LTEngine</title>
+    <style>
+        /* ===== БАЗА ===== */
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background: #0a0a1a;
+            overflow: hidden;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        #gameContainer {
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 60px rgba(76, 175, 80, 0.15);
+        }
+        canvas {
+            display: block;
+            background: #1a1a2e;
+            touch-action: none;
+            width: 100%;
+            height: auto;
+            max-width: 800px;
+            max-height: 600px;
+        }
+        
+        /* ===== UI ===== */
+        #uiLayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .ui-text {
+            position: absolute;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(0,0,0,0.9), 0 0 5px rgba(0,0,0,0.8);
+            pointer-events: none;
+            transition: opacity 0.3s;
+            font-size: 20px;
+        }
+        .ui-text.top-left { top: 20px; left: 20px; text-align: left; }
+        .ui-text.top-right { top: 20px; right: 20px; text-align: right; }
+        .ui-text.bottom-left { bottom: 20px; left: 20px; text-align: left; }
+        .ui-text.bottom-right { bottom: 20px; right: 20px; text-align: right; }
+        .ui-text.center {
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            font-size: 36px;
+        }
+        .ui-text .small { font-size: 14px; opacity: 0.7; }
+        
+        /* ===== FPS ===== */
+        #fps {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            color: #4CAF50;
+            font-size: 11px;
+            font-family: monospace;
+            background: rgba(0,0,0,0.6);
+            padding: 3px 10px;
+            border-radius: 4px;
+            z-index: 20;
+            pointer-events: none;
+        }
+        
+        /* ===== КОНСОЛЬ ===== */
+        #console {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            color: #888;
+            font-size: 10px;
+            font-family: monospace;
+            background: rgba(0,0,0,0.6);
+            padding: 3px 10px;
+            border-radius: 4px;
+            z-index: 20;
+            pointer-events: none;
+            max-width: 300px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        /* ===== КНОПКИ ТЕЛЕФОНА ===== */
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: none;
+            justify-content: center;
+            gap: 15px;
+            z-index: 30;
+            pointer-events: none;
+        }
+        .controls button {
+            pointer-events: auto;
+            width: 60px;
+            height: 60px;
+            border-radius: 30px;
+            background: rgba(255,255,255,0.15);
+            border: 2px solid rgba(255,255,255,0.3);
+            color: white;
+            font-size: 24px;
+            touch-action: manipulation;
+            backdrop-filter: blur(10px);
+            transition: all 0.2s;
+        }
+        .controls button:active {
+            transform: scale(0.9);
+            background: rgba(76, 175, 80, 0.4);
+        }
+        .joystick {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            width: 100px;
+            height: 100px;
+            border-radius: 50px;
+            background: rgba(255,255,255,0.08);
+            border: 2px solid rgba(255,255,255,0.15);
+            display: none;
+            touch-action: none;
+            z-index: 30;
+            backdrop-filter: blur(10px);
+        }
+        .joystick::after {
+            content: '⬆';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(255,255,255,0.2);
+            font-size: 30px;
+        }
+        
+        @media (max-width: 768px) {
+            .controls, .joystick { display: flex; }
+            .joystick { display: block; }
+            .ui-text { font-size: 16px; }
+            .ui-text.center { font-size: 24px; }
+        }
+        
+        /* ===== GAME OVER / VICTORY ===== */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 50;
+            backdrop-filter: blur(5px);
+        }
+        .overlay h1 {
+            font-size: 56px;
+            text-shadow: 0 0 40px currentColor;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        .overlay p {
+            color: #aaa;
+            font-size: 18px;
+            margin-top: 10px;
+        }
+        .overlay button {
+            margin-top: 30px;
+            padding: 12px 40px;
+            font-size: 18px;
+            background: #4CAF50;
+            border: none;
+            border-radius: 10px;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+            pointer-events: auto;
+        }
+        .overlay button:hover {
+            transform: scale(1.05);
+            background: #45a049;
+        }
+        .overlay .gameover-title { color: #ff4444; }
+        .overlay .victory-title { color: #ffd700; }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        
+        /* ===== ЗАГРУЗКА ===== */
+        #loading {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #0a0a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 100;
+            color: #4CAF50;
+            font-family: monospace;
+        }
+        #loading .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #2a2a4a;
+            border-top-color: #4CAF50;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id='gameContainer'>
+        <!-- ЗАГРУЗКА -->
+        <div id='loading'>
+            <div class='spinner'></div>
+            <span>⚡ LTEngine Web v1.0</span>
+            <span style='font-size:12px;color:#666;margin-top:10px;'>Загрузка...</span>
+        </div>
+        
+        <canvas id='canvas' width='800' height='600'></canvas>
+        
+        <!-- UI СЛОЙ -->
+        <div id='uiLayer'></div>
+        
+        <!-- FPS -->
+        <div id='fps'>FPS: 0</div>
+        <div id='console'>🎮 LTEngine Web</div>
+        
+        <!-- ОВЕРЛЕИ -->
+        <div id='gameover' class='overlay'>
+            <h1 class='gameover-title'>💀 GAME OVER</h1>
+            <p id='gameoverReason'>Ты погиб!</p>
+            <button onclick='restartGame()'>🔄 Попробовать снова</button>
+        </div>
+        
+        <div id='victory' class='overlay'>
+            <h1 class='victory-title'>🏆 ПОБЕДА!</h1>
+            <p>Ты прошёл уровень!</p>
+            <button onclick='restartGame()'>🔄 Сыграть снова</button>
+        </div>
+        
+        <!-- ТЕЛЕФОН -->
+        <div class='joystick' id='joystick'></div>
+        <div class='controls'>
+            <button id='btnJump'>⬆</button>
+            <button id='btnAction'>⚡</button>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        //  🎮 LTEngine Web v1.0 — ПОЛНОЦЕННЫЙ ДВИЖОК В БРАУЗЕРЕ
+        // ============================================================
+
+        // ==================== ДАННЫЕ ====================
+        const sceneData = {"objects":[{"name":"Player","x":400.0,"y":500.0,"width":64.0,"height":64.0,"texture":"C:\\Users\\USER\\Pictures\\astro.png","behaviors":["Move","PlayerInventory"],"variables":{"speed":400}},{"name":"Key_1","x":200.0,"y":400.0,"width":64.0,"height":64.0,"texture":"C:\\Users\\USER\\Pictures\\i-_23_.png","behaviors":["Key"],"variables":{"KeyIndex":1}},{"name":"Door_1","x":700.0,"y":480.0,"width":64.0,"height":70.0,"texture":"C:\\Users\\USER\\Pictures\\b75654c496e883316317576aef139567.jpg","behaviors":["Door"],"variables":{"DoorIndex":1,"NextScene":"level2"}},{"name":"Enemy","x":600.0,"y":500.0,"width":64.0,"height":64.0,"texture":"C:\\Users\\USER\\Pictures\\i-_23_.png","behaviors":["Enemy"],"variables":{"Speed":100,"Damage":10,"Health":50,"DetectionRange":300,"AttackRange":40,"AttackCooldown":1}},{"name":"Fire","x":500.0,"y":700.0,"width":64.0,"height":64.0,"texture":"C:\\Users\\USER\\Pictures\\none.png","behaviors":["ParticleSystem"],"variables":{"ConfigPath":"fire.ltp"}}]};
+        const objectsData = sceneData.objects || [];
+        
+        // ==================== КАНВАС ====================
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const uiLayer = document.getElementById('uiLayer');
+        const W = 800;
+        const H = 600;
+        
+        // ==================== СОСТОЯНИЯ ====================
+        let objects = [];
+        let textures = {};
+        let keys = {};
+        let camera = { x: 0, y: 0 };
+        let gameOverFlag = false;
+        let victoryFlag = false;
+        let inventory = [];
+        let uiTexts = [];
+        let lastTime = 0;
+        let fps = 0;
+        let frameCount = 0;
+        let lastFpsUpdate = 0;
+        let deltaTime = 1/60;
+        let isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        let consoleMessages = [];
+        
+        // ==================== LUA ДВИЖОК (УПРОЩЁННЫЙ) ====================
+        class LuaEngine {
+            constructor() {
+                this.globals = {};
+                this.functions = {};
+                this.setupBuiltins();
+            }
+            
+            setupBuiltins() {
+                // Текст
+                this.functions['ShowTextCentered'] = (text, duration, color) => {
+                    addUIText(text, duration || 2, color || '#ffffff', 'center');
+                };
+                this.functions['ShowTextTopLeft'] = (text, duration, color) => {
+                    addUIText(text, duration || 2, color || '#ffffff', 'top-left');
+                };
+                this.functions['ShowTextTopRight'] = (text, duration, color) => {
+                    addUIText(text, duration || 2, color || '#ffffff', 'top-right');
+                };
+                this.functions['ShowTextBottomLeft'] = (text, duration, color) => {
+                    addUIText(text, duration || 2, color || '#ffffff', 'bottom-left');
+                };
+                this.functions['ShowTextBottomRight'] = (text, duration, color) => {
+                    addUIText(text, duration || 2, color || '#ffffff', 'bottom-right');
+                };
+                this.functions['ClearTexts'] = () => {
+                    clearUITexts();
+                };
+                
+                // Игрок
+                this.functions['MovePlayer'] = (x, y) => {
+                    const p = getPlayer();
+                    if (p) { p.x = x; p.y = y; }
+                };
+                this.functions['GetPlayerX'] = () => {
+                    const p = getPlayer();
+                    return p ? p.x : 0;
+                };
+                this.functions['GetPlayerY'] = () => {
+                    const p = getPlayer();
+                    return p ? p.y : 0;
+                };
+                
+                // Объекты
+                this.functions['FindObject'] = (name) => {
+                    return objects.find(o => o.name === name);
+                };
+                this.functions['GetObjectX'] = (obj) => obj ? obj.x : 0;
+                this.functions['GetObjectY'] = (obj) => obj ? obj.y : 0;
+                this.functions['SetObjectPosition'] = (obj, x, y) => {
+                    if (obj) { obj.x = x; obj.y = y; }
+                };
+                this.functions['SetObjectActive'] = (obj, active) => {
+                    if (obj) obj.active = active;
+                };
+                this.functions['IsObjectActive'] = (obj) => obj ? obj.active : false;
+                
+                // Камера
+                this.functions['CameraFollow'] = (name) => {
+                    const obj = objects.find(o => o.name === name);
+                    if (obj) cameraTarget = obj;
+                };
+                this.functions['CameraShake'] = (duration, intensity) => {
+                    cameraShake = { duration, intensity, time: 0 };
+                };
+                
+                // Звук
+                this.functions['PlaySound'] = (name, volume) => {
+                    console.log('🔊 Звук:', name, volume);
+                    playSound(name, volume || 0.7);
+                };
+                
+                // Уровни
+                this.functions['LoadScene'] = (name) => {
+                    console.log('📂 Загрузка сцены:', name);
+                    alert('Переход на сцену: ' + name);
+                };
+                this.functions['GetCurrentScene'] = () => 'scene1';
+                
+                // Случайные
+                this.functions['Random'] = (min, max) => min + Math.random() * (max - min);
+                this.functions['RandomInt'] = (min, max) => Math.floor(min + Math.random() * (max - min + 1));
+                this.functions['RandomBool'] = () => Math.random() > 0.5;
+                
+                // Время
+                this.functions['GetDeltaTime'] = () => deltaTime;
+                this.functions['GetTime'] = () => performance.now() / 1000;
+                
+                // Консоль
+                this.functions['print'] = (msg) => {
+                    console.log('[Lua]', msg);
+                    addConsoleMessage('[Lua] ' + msg);
+                };
+                
+                // Game Over
+                this.functions['GameOver'] = () => {
+                    gameOverFlag = true;
+                    document.getElementById('gameover').style.display = 'flex';
+                };
+            }
+            
+            execute(code) {
+                try {
+                    // Простая замена функций
+                    let processed = code;
+                    for (let [name, func] of Object.entries(this.functions)) {
+                        const regex = new RegExp(name + '\\s*\\(([^)]*)\\)', 'g');
+                        processed = processed.replace(regex, (match, args) => {
+                            const result = func(...args.split(',').map(a => a.trim()));
+                            return result !== undefined ? result : 'nil';
+                        });
+                    }
+                    // eval для выполнения
+                    return eval(processed);
+                } catch (e) {
+                    console.error('❌ Lua ошибка:', e.message);
+                    addConsoleMessage('❌ Ошибка: ' + e.message);
+                    return null;
+                }
+            }
+            
+            callFunction(name, ...args) {
+                if (this.functions[name]) {
+                    return this.functions[name](...args);
+                }
+                return null;
+            }
+        }
+        
+        const luaEngine = new LuaEngine();
+        
+        // ==================== UI ТЕКСТ ====================
+        function addUIText(text, duration, color, position, x, y, size) {
+            const el = document.createElement('div');
+            el.className = 'ui-text ' + position;
+            el.textContent = text;
+            if (color) el.style.color = color;
+            if (size) el.style.fontSize = size + 'px';
+            if (x !== undefined && y !== undefined) {
+                el.style.left = x + 'px';
+                el.style.top = y + 'px';
+                el.style.transform = 'none';
+            }
+            uiLayer.appendChild(el);
+            
+            const data = { element: el, duration: duration || 2, timer: 0, alive: true };
+            uiTexts.push(data);
+            
+            if (duration > 0) {
+                setTimeout(() => {
+                    if (data.alive) {
+                        data.element.style.opacity = '0';
+                        setTimeout(() => {
+                            if (data.alive) {
+                                data.element.remove();
+                                data.alive = false;
+                            }
+                        }, 300);
+                    }
+                }, duration * 1000);
+            }
+            return data;
+        }
+        
+        function clearUITexts() {
+            for (let t of uiTexts) {
+                if (t.alive) {
+                    t.element.remove();
+                    t.alive = false;
+                }
+            }
+            uiTexts = [];
+        }
+        
+        // ==================== КОНСОЛЬ ====================
+        function addConsoleMessage(msg) {
+            consoleMessages.push(msg);
+            if (consoleMessages.length > 5) consoleMessages.shift();
+            document.getElementById('console').textContent = '> ' + consoleMessages.join(' | ');
+        }
+        
+        // ==================== ЗВУК ====================
+        let audioContext = null;
+        function playSound(name, volume) {
+            try {
+                if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                // Простой генератор звука
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                osc.connect(gain);
+                gain.connect(audioContext.destination);
+                osc.frequency.value = 440 + Math.random() * 200;
+                gain.gain.value = (volume || 0.7) * 0.3;
+                osc.start();
+                osc.stop(audioContext.currentTime + 0.1);
+            } catch(e) {}
+        }
+        
+        // ==================== ЗАГРУЗКА ТЕКСТУР ====================
+        function loadTextures(callback) {
+            const total = objectsData.length;
+            let loaded = 0;
+            
+            for (let obj of objectsData) {
+                if (obj.texture && !textures[obj.texture]) {
+                    const img = new Image();
+                    const path = obj.texture.includes('\\') ? 
+                        'textures/' + obj.texture.split('\\').pop() : 
+                        'textures/' + obj.texture.split('/').pop();
+                    img.src = path;
+                    img.onload = () => {
+                        textures[obj.texture] = img;
+                        loaded++;
+                        if (loaded >= total) callback();
+                    };
+                    img.onerror = () => {
+                        loaded++;
+                        if (loaded >= total) callback();
+                    };
+                } else {
+                    loaded++;
+                }
+            }
+            if (loaded >= total) callback();
+        }
+        
+        // ==================== СОЗДАНИЕ ОБЪЕКТОВ ====================
+        function createObjects() {
+            objects = objectsData.map(obj => ({
+                ...obj,
+                active: true,
+                img: textures[obj.texture] || null
+            }));
+        }
+        
+        // ==================== ПОИСК ИГРОКА ====================
+        function getPlayer() {
+            return objects.find(o => o.behaviors && o.behaviors.includes('Move') && o.active !== false);
+        }
+        
+        // ==================== КОЛЛИЗИИ ====================
+        function rectCollide(a, b) {
+            return a.x < b.x + b.width && a.x + a.width > b.x &&
+                   a.y < b.y + b.height && a.y + a.height > b.y;
+        }
+        
+        function getRect(obj) {
+            return { x: obj.x || 0, y: obj.y || 0, width: obj.width || 32, height: obj.height || 32 };
+        }
+        
+        // ==================== ОБНОВЛЕНИЕ ====================
+        let cameraTarget = null;
+        let cameraShake = null;
+        
+        function update(delta) {
+            deltaTime = delta;
+            if (gameOverFlag || victoryFlag) return;
+            
+            const player = getPlayer();
+            if (!player) return;
+            
+            // ===== ДВИЖЕНИЕ =====
+            let speed = player.variables && player.variables.speed ? 
+                (typeof player.variables.speed === 'number' ? player.variables.speed : 200) : 200;
+            let dx = 0, dy = 0;
+            if (keys['w'] || keys['W'] || keys['ArrowUp']) dy = -1;
+            if (keys['s'] || keys['S'] || keys['ArrowDown']) dy = 1;
+            if (keys['a'] || keys['A'] || keys['ArrowLeft']) dx = -1;
+            if (keys['d'] || keys['D'] || keys['ArrowRight']) dx = 1;
+            
+            if (dx !== 0 || dy !== 0) {
+                const len = Math.hypot(dx, dy);
+                dx /= len;
+                dy /= len;
+            }
+            
+            const oldX = player.x;
+            const oldY = player.y;
+            player.x += dx * speed * delta;
+            player.y += dy * speed * delta;
+            
+            // ===== SOLID КОЛЛИЗИИ =====
+            const solidObjects = objects.filter(o => 
+                o.behaviors && o.behaviors.includes('Solid') && 
+                o !== player && o.active !== false
+            );
+            
+            for (const solid of solidObjects) {
+                if (rectCollide(getRect(player), getRect(solid))) {
+                    player.x = oldX;
+                    player.y = oldY;
+                    break;
+                }
+            }
+            
+            // ===== KEY =====
+            const keyObjects = objects.filter(o => 
+                o.behaviors && o.behaviors.includes('Key') && 
+                o.active !== false
+            );
+            
+            for (const key of keyObjects) {
+                if (rectCollide(getRect(player), getRect(key))) {
+                    key.active = false;
+                    const keyIndex = key.variables && key.variables.KeyIndex ? key.variables.KeyIndex : 1;
+                    if (!inventory.includes(keyIndex)) {
+                        inventory.push(keyIndex);
+                        addUIText('🔑 Ключ ' + keyIndex + ' найден!', 2, '#4caf50', 'center');
+                        luaEngine.callFunction('OnCollision', 'Key_' + keyIndex);
+                        playSound('key', 0.7);
+                    }
+                }
+            }
+            
+            // ===== DOOR =====
+            const doorObjects = objects.filter(o => 
+                o.behaviors && o.behaviors.includes('Door') && 
+                o.active !== false
+            );
+            
+            for (const door of doorObjects) {
+                if (rectCollide(getRect(player), getRect(door))) {
+                    const doorIndex = door.variables && door.variables.DoorIndex ? door.variables.DoorIndex : 1;
+                    if (inventory.includes(doorIndex)) {
+                        door.active = false;
+                        addUIText('🚪 Дверь ' + doorIndex + ' открыта!', 2, '#4caf50', 'center');
+                        luaEngine.callFunction('OnCollision', 'Door_' + doorIndex);
+                        playSound('door', 0.6);
+                        
+                        const nextScene = door.variables && door.variables.NextScene ? door.variables.NextScene : null;
+                        if (nextScene) {
+                            setTimeout(() => {
+                                victoryFlag = true;
+                                document.getElementById('victory').style.display = 'flex';
+                            }, 1000);
+                        }
+                    } else {
+                        addUIText('🔒 Нужен ключ ' + doorIndex + '!', 1.5, '#ff4444', 'center');
+                        luaEngine.callFunction('OnCollision', 'Door_Locked');
+                    }
+                }
+            }
+            
+            // ===== DESTROY =====
+            const destroyObjects = objects.filter(o => 
+                o.behaviors && o.behaviors.includes('Destroy') && 
+                o.active !== false
+            );
+            
+            for (const destroy of destroyObjects) {
+                if (rectCollide(getRect(player), getRect(destroy))) {
+                    gameOverFlag = true;
+                    document.getElementById('gameover').style.display = 'flex';
+                    document.getElementById('gameoverReason').textContent = '💥 Ты попал в ловушку!';
+                    luaEngine.callFunction('OnCollision', 'Destroy');
+                    return;
+                }
+            }
+            
+            // ===== ENEMY =====
+            const enemyObjects = objects.filter(o => 
+                o.behaviors && o.behaviors.includes('Enemy') && 
+                o.active !== false
+            );
+            
+            for (const enemy of enemyObjects) {
+                const speedE = enemy.variables && enemy.variables.Speed ? 
+                    (typeof enemy.variables.Speed === 'number' ? enemy.variables.Speed : 80) : 80;
+                const dxE = player.x - enemy.x;
+                const dyE = player.y - enemy.y;
+                const dist = Math.hypot(dxE, dyE);
+                const detectRange = enemy.variables && enemy.variables.DetectionRange ? 
+                    (typeof enemy.variables.DetectionRange === 'number' ? enemy.variables.DetectionRange : 300) : 300;
+                const attackRange = enemy.variables && enemy.variables.AttackRange ? 
+                    (typeof enemy.variables.AttackRange === 'number' ? enemy.variables.AttackRange : 40) : 40;
+                
+                if (dist < detectRange && dist > 0) {
+                    enemy.x += (dxE / dist) * speedE * delta;
+                    enemy.y += (dyE / dist) * speedE * delta;
+                }
+                
+                if (dist < attackRange) {
+                    gameOverFlag = true;
+                    document.getElementById('gameover').style.display = 'flex';
+                    document.getElementById('gameoverReason').textContent = '👾 Тебя убил враг!';
+                    luaEngine.callFunction('OnCollision', 'Enemy');
+                    return;
+                }
+            }
+            
+            // ===== ВЫЗОВ LUA UPDATE =====
+            try {
+                luaEngine.callFunction('Update');
+            } catch(e) {}
+        }
+        
+        // ==================== КАМЕРА ====================
+        function updateCamera() {
+            const player = getPlayer();
+            if (player) {
+                const targetX = player.x - W/2 + player.width/2;
+                const targetY = player.y - H/2 + player.height/2;
+                camera.x += (targetX - camera.x) * 0.1;
+                camera.y += (targetY - camera.y) * 0.1;
+                camera.x = Math.max(0, Math.min(camera.x, 2000 - W));
+                camera.y = Math.max(0, Math.min(camera.y, 1500 - H));
+            }
+            
+            if (cameraShake) {
+                cameraShake.time += deltaTime;
+                if (cameraShake.time >= cameraShake.duration) {
+                    cameraShake = null;
+                } else {
+                    const intensity = cameraShake.intensity * (1 - cameraShake.time / cameraShake.duration);
+                    camera.x += (Math.random() - 0.5) * intensity;
+                    camera.y += (Math.random() - 0.5) * intensity;
+                }
+            }
+        }
+        
+        // ==================== РЕНДЕРИНГ ====================
+        function render() {
+            ctx.clearRect(0, 0, W, H);
+            
+            // Фон
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#1a1a3e');
+            grad.addColorStop(1, '#2d2d4d');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+            
+            // Сортировка
+            const sorted = [...objects]
+                .filter(o => o.active !== false)
+                .sort((a, b) => (a.y || 0) - (b.y || 0));
+            
+            for (const obj of sorted) {
+                const sx = obj.x - camera.x;
+                const sy = obj.y - camera.y;
+                
+                if (sx + obj.width < -50 || sx > W + 50 || 
+                    sy + obj.height < -50 || sy > H + 50) continue;
+                
+                // Текстура или заливка
+                if (obj.img && obj.img.complete && obj.img.naturalWidth > 0) {
+                    ctx.drawImage(obj.img, sx, sy, obj.width, obj.height);
+                } else {
+                    // Цвет по типу
+                    if (obj.behaviors && obj.behaviors.includes('Move')) {
+                        ctx.fillStyle = '#4CAF50';
+                    } else if (obj.behaviors && obj.behaviors.includes('Solid')) {
+                        ctx.fillStyle = '#555';
+                        ctx.fillRect(sx, sy, obj.width, obj.height);
+                        ctx.strokeStyle = '#666';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(sx, sy, obj.width, obj.height);
+                    } else if (obj.behaviors && obj.behaviors.includes('Destroy')) {
+                        ctx.fillStyle = '#ff4444';
+                    } else if (obj.behaviors && obj.behaviors.includes('Enemy')) {
+                        ctx.fillStyle = '#ff3366';
+                    } else if (obj.behaviors && obj.behaviors.includes('Key')) {
+                        ctx.fillStyle = '#ffdd00';
+                    } else if (obj.behaviors && obj.behaviors.includes('Door')) {
+                        ctx.fillStyle = '#8b6b4b';
+                    } else {
+                        ctx.fillStyle = '#888';
+                    }
+                    ctx.fillRect(sx, sy, obj.width, obj.height);
+                }
+            }
+        }
+        
+        // ==================== ИГРОВОЙ ЦИКЛ ====================
+        function gameLoop(timestamp) {
+            const dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+            
+            // FPS
+            frameCount++;
+            if (timestamp - lastFpsUpdate > 1000) {
+                fps = frameCount;
+                frameCount = 0;
+                lastFpsUpdate = timestamp;
+                document.getElementById('fps').textContent = 'FPS: ' + fps;
+            }
+            
+            update(Math.min(dt, 0.033));
+            updateCamera();
+            render();
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // ==================== ПЕРЕЗАПУСК ====================
+        function restartGame() {
+            gameOverFlag = false;
+            victoryFlag = false;
+            inventory = [];
+            document.getElementById('gameover').style.display = 'none';
+            document.getElementById('victory').style.display = 'none';
+            clearUITexts();
+            
+            // Сброс объектов
+            for (const obj of objects) {
+                if (obj.behaviors && obj.behaviors.includes('Key')) {
+                    obj.active = true;
+                }
+                if (obj.behaviors && obj.behaviors.includes('Door')) {
+                    obj.active = true;
+                }
+            }
+            
+            // Сброс игрока
+            const player = getPlayer();
+            if (player) {
+                player.x = 400;
+                player.y = 500;
+            }
+            
+            luaEngine.callFunction('Start');
+            addUIText('🔄 Игра перезапущена!', 2, '#4CAF50', 'center');
+        }
+        
+        // ==================== УПРАВЛЕНИЕ ====================
+        document.addEventListener('keydown', e => {
+            keys[e.key] = true;
+            if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) {
+                e.preventDefault();
+            }
+        });
+        document.addEventListener('keyup', e => {
+            keys[e.key] = false;
+        });
+        
+        // ===== ТЕЛЕФОН =====
+        (function() {
+            const j = document.getElementById('joystick');
+            let active = false;
+            
+            j.addEventListener('touchstart', e => {
+                active = true;
+                e.preventDefault();
+            });
+            
+            j.addEventListener('touchmove', e => {
+                if (!active) return;
+                const rect = j.getBoundingClientRect();
+                const t = e.touches[0];
+                let dx = (t.clientX - rect.left) / rect.width * 2 - 1;
+                let dy = (t.clientY - rect.top) / rect.height * 2 - 1;
+                const threshold = 0.3;
+                keys['a'] = dx < -threshold;
+                keys['d'] = dx > threshold;
+                keys['w'] = dy < -threshold;
+                keys['s'] = dy > threshold;
+                e.preventDefault();
+            });
+            
+            j.addEventListener('touchend', () => {
+                active = false;
+                keys['a'] = false;
+                keys['d'] = false;
+                keys['w'] = false;
+                keys['s'] = false;
+            });
+            
+            document.getElementById('btnJump').addEventListener('touchstart', e => {
+                keys[' '] = true;
+                e.preventDefault();
+            });
+            document.getElementById('btnJump').addEventListener('touchend', () => {
+                keys[' '] = false;
+            });
+            
+            document.getElementById('btnAction').addEventListener('touchstart', e => {
+                keys['e'] = true;
+                e.preventDefault();
+            });
+            document.getElementById('btnAction').addEventListener('touchend', () => {
+                keys['e'] = false;
+            });
+        })();
+        
+        // ==================== LUA СКРИПТ ====================
+        const luaScript = ``;
+        
+        function loadLuaScript() {
+            if (luaScript && luaScript.trim()) {
+                try {
+                    // Простая замена
+                    const processed = luaScript;
+                    luaEngine.execute(processed);
+                    // Вызов Start
+                    luaEngine.callFunction('Start');
+                    addConsoleMessage('✅ Lua скрипт загружен');
+                } catch(e) {
+                    console.warn('⚠️ Ошибка Lua:', e.message);
+                    addConsoleMessage('⚠️ Ошибка Lua');
+                }
+            } else {
+                addConsoleMessage('ℹ️ Нет Lua скрипта');
+            }
+        }
+        
+        // ==================== ЗАПУСК ====================
+        function init() {
+            document.getElementById('loading').style.display = 'none';
+            
+            loadTextures(() => {
+                createObjects();
+                loadLuaScript();
+                
+                // Приветствие
+                setTimeout(() => {
+                    addUIText('🎮 ' + 'MyGame', 2, '#4CAF50', 'center');
+                }, 500);
+                setTimeout(() => {
+                    addUIText('Найди ключ и открой дверь!', 3, '#ffdd00', 'center');
+                }, 1500);
+                
+                requestAnimationFrame(gameLoop);
+            });
+        }
+        
+        // Запуск
+        init();
+        
+        // ==================== ЭКСПОРТ ====================
+        console.log('🎮 LTEngine Web v1.0 загружен!');
+        console.log('📦 Объектов:', objectsData.length);
+        console.log('📖 Команды:');
+        console.log('  restartGame() — перезапуск');
+        console.log('  objects — список объектов');
+        console.log('  luaEngine — Lua движок');
+        
+        window.objects = objects;
+        window.luaEngine = luaEngine;
+        window.restartGame = restartGame;
+        window.addUIText = addUIText;
+        
+        // ===== ДОПОЛНИТЕЛЬНО: НЕСКОЛЬКО РАЗРЯДОВ =====
+        // Делаем canvas адаптивным
+        function resizeCanvas() {
+            const container = document.getElementById('gameContainer');
+            const maxW = window.innerWidth - 20;
+            const maxH = window.innerHeight - 20;
+            const ratio = W / H;
+            let displayW = Math.min(maxW, 800);
+            let displayH = displayW / ratio;
+            if (displayH > maxH) {
+                displayH = maxH;
+                displayW = displayH * ratio;
+            }
+            canvas.style.width = displayW + 'px';
+            canvas.style.height = displayH + 'px';
+        }
+        
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+    </script>
+</body>
+</html>
